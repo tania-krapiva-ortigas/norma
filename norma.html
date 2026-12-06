@@ -674,7 +674,17 @@ let recent=store.get("norma_recent",[]);
 let cur=iso(new Date());
 let picked=null, sIdx=-1;
 
-function allFoods(){return FOODS.concat(custom.map(c=>Object.assign({portion:100,cat:"other"},c)))}
+function allFoods(){
+  const out=FOODS.concat(custom.map(c=>Object.assign({portion:100,cat:"other"},c)));
+  const seen=new Set(out.map(f=>f.name.toLowerCase()));
+  /* всё, что уже когда-то записано в дневник (в том числе с фото), тоже находится поиском */
+  Object.keys(days).sort().reverse().forEach(d=>(days[d]||[]).forEach(e=>{
+    const f=e&&e.f, n=f&&f.name&&String(f.name).toLowerCase();
+    if(!n||seen.has(n))return; seen.add(n);
+    out.push(Object.assign({cat:"other"},f,{portion:f.portion||e.g||100}));
+  }));
+  return out;
+}
 
 /* --- цели --- */
 function targets(){
@@ -848,7 +858,7 @@ function showSugg(){
   let extra="";
   if(want&&isMulti(q)){
     extra='<div class="it ai" data-multi="1">Посчитать всё вместе<span>✦ несколько продуктов</span></div>';
-  } else if(want&&!exact&&list.length<4){
+  } else if(want&&!exact&&list.length<4&&!list.some(f=>!FOODS.includes(f))){
     const memo=aiMemo.get(q), names=new Set(list.map(f=>f.name.toLowerCase()));
     if(memo){
       const items=memo.filter(f=>!names.has(f.name.toLowerCase()));
@@ -1250,7 +1260,10 @@ function rvTotal(){
 }
 function rvAdd(){
   const on=review.filter(x=>x.on&&x.g>0); if(!on.length)return;
-  on.forEach(x=>addEntry(x.f,x.g,x.db));
+  on.forEach(x=>{
+    if(!x.db){const c=Object.assign({},x.f,{portion:x.g,src:x.f.src||"photo"});delete c.alt;saveCustom(c)}
+    addEntry(x.f,x.g,true);
+  });
   scheduleSave(); closeSheet(); $("#q").value=""; render();
 }
 
